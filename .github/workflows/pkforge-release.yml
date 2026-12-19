@@ -2,9 +2,9 @@ name: PKForge release
 
 # PKForge's build of pokeldn: the Windows app only, which PKForge downloads (src/PKForge.App/Services/Pokeldn.cs in
 # ArchieDxncan/PKForge). A tag pkforge-v* (e.g. pkforge-v0.71.1.2, upstream's version and this fork's count) runs the
-# Windows suite, packs the launchers alone (scripts/pack_cli.py: no desktop app, Flet client or board firmware),
-# checks each one PKForge runs starts, and publishes it unsigned as the latest release. A manual run builds without
-# publishing.
+# trade and online tests on Windows, packs the launchers alone (scripts/pack_cli.py: no desktop app, Flet client or
+# board firmware), checks each one PKForge runs starts, and publishes it unsigned as the latest release. A manual run
+# builds without publishing.
 # Upstream's Release (tags v*) is left alone.
 on:
   push:
@@ -15,24 +15,6 @@ permissions:
   contents: write
 
 jobs:
-  test:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-          cache: pip
-          cache-dependency-path: |
-            requirements*.txt
-            gui/requirements.txt
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: "10.0.x"
-      - run: python -m pip install -r requirements.txt pytest==9.2.0 pytest-xdist==3.8.0 esptool==5.7.0 "flet[desktop]==1.1.4"
-      - run: dotnet build -c Release services/pkhex -warnaserror
-      - run: python -m pytest tests/ -q -W error -n auto --dist worksteal --durations=20
-
   app:
     runs-on: windows-latest
     permissions:
@@ -48,7 +30,11 @@ jobs:
         with:
           dotnet-version: "10.0.x"
       - name: Install
-        run: python -m pip install -r requirements.txt pyinstaller==6.22.3
+        run: python -m pip install -r requirements.txt pyinstaller==6.22.3 pytest==9.2.0
+      # The tests of what PKForge drives: the trade stages, the online partner and the event lines. The full suite
+      # (upstream's Check, three systems) is left out of this release.
+      - name: Test
+        run: python -m pytest -q -W error tests/test_sv.py tests/test_online.py tests/test_for_receiver.py tests/test_events.py
       # The wheel's prebuilt run.exe is shared with much PyInstaller malware; Defender's ML flagged 0.31.0.
       - name: Compile PyInstaller's bootloader
         env:
@@ -87,7 +73,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/pkforge-v')
-    needs: [test, app]
+    needs: [app]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v8
