@@ -78,6 +78,11 @@ class TradeStage:
         self.step_index = None
         self.sent = None                  # online: the partner record the console was shown
         self.console_confirmed = False
+        # The round of this trade, the step byte of its offers, confirmations and cancels: every
+        # cancel starts the next, and a console ignores a confirmation from another round. A trade
+        # with a withdrawal measured on Scarlet: host cancel 8000040100, then the console's
+        # confirmation 80000301; its own cancel 8000040200, then offer and confirmation at step 2.
+        self.round = 0
 
     @property
     def offer(self):
@@ -89,7 +94,7 @@ class TradeStage:
         if self.offered or self.partner is not None:
             return []
         self.offered = True
-        return [(0.0, 0, build(KEY_TRADE, KIND_OFFER, 0, self.offer))]
+        return [(0.0, 0, build(KEY_TRADE, KIND_OFFER, self.round, self.offer))]
 
     def on_message(self, port, payload):
         """-> [(delay, port, payload), ...] to send in answer to what the joiner sent."""
@@ -109,6 +114,8 @@ class TradeStage:
         if m is None:
             return []
         key, kind, step, body = m
+        if key == KEY_TRADE and kind in (KIND_OFFER, KIND_CONFIRM, KIND_CANCEL) and not self.committed:
+            self.round = step
         if key == KEY_TRADE and kind == KIND_OFFER and len(body) == OFFER_SIZE:
             if self.joiner_offer != body:
                 self.joiner_offers.append(body)
@@ -120,10 +127,10 @@ class TradeStage:
             out = []
             if not self.offered:
                 self.offered = True
-                out.append((0.0, 0, build(KEY_TRADE, KIND_OFFER, 0, self.offer)))
+                out.append((0.0, 0, build(KEY_TRADE, KIND_OFFER, self.round, self.offer)))
             if not self.confirmed:
                 self.confirmed = True
-                out.append((self.confirm_delay, 0, build(KEY_TRADE, KIND_CONFIRM)))
+                out.append((self.confirm_delay, 0, build(KEY_TRADE, KIND_CONFIRM, self.round)))
             return out
         if key == KEY_TRADE and kind == KIND_CONFIRM:
             if self.partner is not None and self.joiner_offer is not None:
@@ -170,17 +177,18 @@ class TradeStage:
         theirs = self.partner.theirs()
         out = []
         if self.offered and theirs.offer != self.sent and not self.confirmed:
-            # A host-sent cancel is unmeasured on a console (docs/online.md, Unresolved).
-            out.append((0.0, 0, build(KEY_TRADE, KIND_CANCEL, 1, b"\x00")))
+            # The cancel opens the next round; the console's confirmation after it carries that step.
+            self.round += 1
+            out.append((0.0, 0, build(KEY_TRADE, KIND_CANCEL, self.round, b"\x00")))
             self.offered, self.sent = False, None
         # Only once the console's own offer is up: one sent before its trade screen opens is lost.
         if not self.offered and theirs.offer is not None and self.joiner_offer is not None:
             self.offered, self.sent = True, theirs.offer
-            out.append((0.0, 0, build(KEY_TRADE, KIND_OFFER, 0, theirs.offer)))
+            out.append((0.0, 0, build(KEY_TRADE, KIND_OFFER, self.round, theirs.offer)))
         if (self.offered and not self.confirmed and self.console_confirmed and theirs.accepted
                 and self.joiner_offer is not None):
             self.confirmed = True
-            out.append((0.0, 0, build(KEY_TRADE, KIND_CONFIRM)))
+            out.append((0.0, 0, build(KEY_TRADE, KIND_CONFIRM, self.round)))
         return out
 
 

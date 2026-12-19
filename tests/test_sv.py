@@ -393,3 +393,67 @@ def test_the_joiner_stage_mirrors_a_close_of_the_trade_key():
         [(1, trade.table_update(trade.KEY_TRADE, False).hex())]
     assert not stage.opened
     assert [p for _, p, _ in stage.on_message(1, trade.table_update(trade.KEY_TRADE, True))] == [1]
+
+
+class _Partner:
+    """An online partner that only records what the stage tells it and holds what it offers."""
+
+    def __init__(self):
+        from types import SimpleNamespace
+        self.state = SimpleNamespace(offer=None, accepted=False)
+
+    def theirs(self):
+        return self.state
+
+    def offer(self, body):
+        pass
+
+    def accept(self):
+        pass
+
+    def withdraw(self):
+        pass
+
+    def done(self):
+        pass
+
+
+def test_a_withdrawn_offer_moves_the_trade_to_the_next_round():
+    """Measured on Scarlet: after the host's cancel 8000040100 the console confirmed with
+    80000301, and ignored a confirmation at step 0; after its own cancel it used step 2."""
+    from pokeldn.sv import trade
+    partner = _Partner()
+    stage = trade.TradeStage([], partner=partner)
+    first, second = b"\x01" * trade.OFFER_SIZE, b"\x02" * trade.OFFER_SIZE
+    stage.on_message(0, bytes.fromhex("80000200") + bytes(trade.OFFER_SIZE))
+    partner.state.offer = first
+    assert [d[:4].hex() for _, _, d in stage.tick()] == ["80000200"]
+    partner.state.offer = None
+    assert [d.hex() for _, _, d in stage.tick()] == ["8000040100"]
+    partner.state.offer = second
+    assert [d[:4].hex() for _, _, d in stage.tick()] == ["80000201"]
+    stage.on_message(0, bytes.fromhex("80000301"))
+    partner.state.accepted = True
+    assert [d.hex() for _, _, d in stage.tick()] == ["80000301"]
+
+
+def test_the_consoles_own_cancel_sets_the_round():
+    from pokeldn.sv import trade
+    partner = _Partner()
+    stage = trade.TradeStage([], partner=partner)
+    stage.on_message(0, bytes.fromhex("80000200") + bytes(trade.OFFER_SIZE))
+    partner.state.offer = b"\x01" * trade.OFFER_SIZE
+    stage.tick()
+    stage.on_message(0, bytes.fromhex("8000040200"))
+    stage.on_message(0, bytes.fromhex("80000202") + bytes(trade.OFFER_SIZE))
+    stage.on_message(0, bytes.fromhex("80000302"))
+    partner.state.accepted = True
+    assert [d.hex() for _, _, d in stage.tick()] == ["80000302"]
+
+
+def test_a_new_trade_starts_at_round_zero():
+    from pokeldn.sv import trade
+    stage = trade.TradeStage([], partner=_Partner())
+    stage.round = 3
+    stage._start()
+    assert stage.round == 0
