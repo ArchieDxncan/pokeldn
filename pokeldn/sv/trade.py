@@ -145,7 +145,9 @@ class TradeStage:
         if key == KEY_TRADE and kind == KIND_COMMIT and not self.committed:
             self.committed = True
             # Sent at once, the commit answer is acknowledged by the transport and never dispatched.
-            return [(0.09, 0, build(KEY_TRADE, KIND_COMMIT)),
+            # It carries the round as well: after a withdrawal the console committed with 80000501 and
+            # never opened the exchange for an answer of 80000500.
+            return [(0.09, 0, build(KEY_TRADE, KIND_COMMIT, step)),
                     (0.19, 1, table_update(KEY_EXCHANGE, True))]
         if (key == KEY_EXCHANGE and kind == KIND_STEP_OPEN and self.step_index is not None
                 and step == STEPS[self.step_index]):
@@ -292,7 +294,7 @@ class JoinerTradeStage:
             self.confirmed = True
             self.committed = True
             return [(self.confirm_delay, 0, build(KEY_TRADE, KIND_CONFIRM, self.round)),
-                    (self.commit_delay, 0, build(KEY_TRADE, KIND_COMMIT))]
+                    (self.commit_delay, 0, build(KEY_TRADE, KIND_COMMIT, self.round))]
         if key == KEY_TRADE and kind == KIND_CANCEL:
             self.done = True
             return []

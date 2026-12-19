@@ -465,4 +465,22 @@ def test_the_joiner_confirms_in_the_hosts_round():
     out = stage.on_message(0, bytes.fromhex("80000201") + bytes(trade.OFFER_SIZE))
     assert [d[:4].hex() for _, _, d in out] == ["80000201"]
     out = stage.on_message(0, bytes.fromhex("80000301"))
-    assert [d.hex() for _, _, d in out] == ["80000301", "80000500"]
+    assert [d.hex() for _, _, d in out] == ["80000301", "80000501"]
+
+
+def test_the_commit_is_answered_in_the_consoles_round():
+    """Measured on Scarlet after a withdrawal: the console committed with 80000501 and waited
+    for the same step back before opening the exchange."""
+    from pokeldn.sv import trade
+    partner = _Partner()
+    stage = trade.TradeStage([], partner=partner)
+    stage.on_message(0, bytes.fromhex("80000200") + bytes(trade.OFFER_SIZE))
+    partner.state.offer = b"\x01" * trade.OFFER_SIZE
+    stage.tick()
+    partner.state.offer = b"\x02" * trade.OFFER_SIZE
+    stage.tick()
+    stage.on_message(0, bytes.fromhex("80000301"))
+    partner.state.accepted = True
+    stage.tick()
+    out = stage.on_message(0, bytes.fromhex("80000501"))
+    assert [(port, d.hex()) for _, port, d in out][0] == (0, "80000501")
