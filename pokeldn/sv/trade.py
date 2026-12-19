@@ -227,6 +227,8 @@ class JoinerTradeStage:
         self.confirmed = False
         self.committed = False
         self.step_index = None
+        # The trade's round, as the host's offers and confirmations carry it (TradeStage.round).
+        self.round = 0
 
     @property
     def offer(self):
@@ -237,7 +239,7 @@ class JoinerTradeStage:
         if self.offered:
             return []
         self.offered = True
-        return [(0.0, 0, build(KEY_TRADE, KIND_OFFER, 0, self.offer))]
+        return [(0.0, 0, build(KEY_TRADE, KIND_OFFER, self.round, self.offer))]
 
     def on_message(self, port, payload):
         """-> [(delay, port, payload), ...] to send in answer to what the host sent."""
@@ -276,6 +278,8 @@ class JoinerTradeStage:
         if m is None:
             return []
         key, kind, step, body = m
+        if key == KEY_TRADE and kind in (KIND_OFFER, KIND_CONFIRM) and not self.committed:
+            self.round = step
         if key == KEY_TRADE and kind == KIND_OFFER and len(body) == OFFER_SIZE:
             if self.host_offer != body:
                 self.host_offers.append(body)
@@ -283,11 +287,11 @@ class JoinerTradeStage:
             if self.offered:
                 return []
             self.offered = True
-            return [(0.0, 0, build(KEY_TRADE, KIND_OFFER, 0, self.offer))]
+            return [(0.0, 0, build(KEY_TRADE, KIND_OFFER, self.round, self.offer))]
         if key == KEY_TRADE and kind == KIND_CONFIRM and not self.confirmed:
             self.confirmed = True
             self.committed = True
-            return [(self.confirm_delay, 0, build(KEY_TRADE, KIND_CONFIRM)),
+            return [(self.confirm_delay, 0, build(KEY_TRADE, KIND_CONFIRM, self.round)),
                     (self.commit_delay, 0, build(KEY_TRADE, KIND_COMMIT))]
         if key == KEY_TRADE and kind == KIND_CANCEL:
             self.done = True

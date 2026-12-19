@@ -457,3 +457,12 @@ def test_a_new_trade_starts_at_round_zero():
     stage.round = 3
     stage._start()
     assert stage.round == 0
+
+
+def test_the_joiner_confirms_in_the_hosts_round():
+    from pokeldn.sv import trade
+    stage = trade.JoinerTradeStage(bytes(trade.OFFER_SIZE))
+    out = stage.on_message(0, bytes.fromhex("80000201") + bytes(trade.OFFER_SIZE))
+    assert [d[:4].hex() for _, _, d in out] == ["80000201"]
+    out = stage.on_message(0, bytes.fromhex("80000301"))
+    assert [d.hex() for _, _, d in out] == ["80000301", "80000500"]
