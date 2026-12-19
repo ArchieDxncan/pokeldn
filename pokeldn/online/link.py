@@ -17,6 +17,7 @@ from Crypto.Cipher import AES
 from Crypto.Protocol import DH
 from Crypto.PublicKey import ECC
 
+from pokeldn import events
 from pokeldn.online import relays
 
 PROTOCOL = 1
@@ -177,11 +178,13 @@ class Partner:
         with self.lock:
             self.mine = {"offer": bytes(record), "accepted": False, "shared": self.mine["shared"]}
             self._send(self._offer_message())
+            events.emit("offer", game=self.game, round=self.round)
 
     def withdraw(self):
         with self.lock:
             self.mine = {"offer": None, "accepted": False, "shared": self.mine["shared"]}
             self._send({"t": "withdraw", "r": self.round})
+            events.emit("withdraw", game=self.game, round=self.round)
 
     def share(self, key: str, data: bytes):
         """Something else the local console sent this round that the partner's launcher replays,
@@ -199,6 +202,7 @@ class Partner:
         with self.lock:
             self.mine["accepted"] = True
             self._send({"t": "accept", "r": self.round})
+            events.emit("confirm", game=self.game, round=self.round)
 
     def unaccept(self):
         with self.lock:

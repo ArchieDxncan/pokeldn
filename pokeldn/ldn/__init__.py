@@ -23,6 +23,8 @@ def show_done(kind: str = "trade") -> bool:
     _done[kind] = _done.get(kind, 0) + 1
     _done_at = _time.monotonic()
     print(f"[done] {kind} {_done[kind]} complete", flush=True)
+    from pokeldn import events
+    events.emit("done", kind=kind, count=_done[kind])
     if not _os.environ.get("POKELDN_RADIO", "").startswith("esp32:"):
         return False
     from pokeldn.ldn import esp32_wlan

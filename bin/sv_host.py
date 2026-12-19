@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pokeldn.host_support import open_output
 from pokeldn import pokemon as pokemon_service
+from pokeldn import events
 from pokeldn import config, console_trainer, for_receiver, trade_back
 from pokeldn import sv
 from pokeldn.ldn import pia6, pia_connect, reliable5
@@ -881,6 +882,7 @@ def main(argv=None):
                 current_ips.add(entry[1])
             if left_after_trade(current_ips):
                 print("[sv] the console left after the trade; closing")
+                events.emit("left", game="sv")
                 break
             if hold_after_trade_over(args.hold_after_trade,
                                      bool(stages) and all(st.done for st in stages.values())):
@@ -968,6 +970,7 @@ def main(argv=None):
                         raid_hosts.pop(ip, None)
                         screen.joined(len(raid_group.present()))
                         print(f"[sv] {ip}: left the lobby; seat {stage.index} is free")
+                        events.emit("left", game="sv", ip=ip)
                         rest = [o for o in raid_hosts if o in current_ips]
                         if rest:
                             list_seq[0] += 1
@@ -1331,6 +1334,7 @@ def main(argv=None):
                                 record(rec="out", dst=src_ip, kind="session join response",
                                        hex=pkt.hex(), t=time.time())
                                 print(f"[sv] -> {src_ip}: session join response (type 2)")
+                                events.emit("joined", game="sv", ip=src_ip)
                             if not args.no_session_update:
                                 console_player = dict(player_id=pia_connect.DEFAULT_PLAYER_ID, name=" ")
                                 if raiding and j["players"]:

@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pokeldn.host_support import open_output
 from pokeldn import pokemon as pokemon_service
+from pokeldn import events
 from pokeldn import config
 from pokeldn import gen8, pla
 from pokeldn.ldn import hold_after_trade_over, left_after_trade, pia6, pia_connect, reliable5, show_done
@@ -525,8 +526,10 @@ def main():
                     arrived(ip)
                 if not args.stay_after_leave:
                     print("[pla] the console left after the trade; closing")
+                    events.emit("left", game="pla")
                     break
                 print("[pla] the console left after the trade; staying up (--stay-after-leave)")
+                events.emit("left", game="pla")
             if not args.no_net_probe:
                 for ip in list(seen_ips):
                     if ip == transport.our_ip or ip in left:
@@ -669,6 +672,7 @@ def main():
                                        hex=pkt.hex(), t=time.time())
                                 print(f"[pla] -> {src_ip}: session join response (type 2, status 1, "
                                       f"seq={args.join_seq})")
+                                events.emit("joined", game="pla", ip=src_ip)
                             if args.session_update:
                                 # The game reads the peer's player entry as identity: the host
                                 # station carries a real id and name, the console's the placeholder

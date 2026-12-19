@@ -28,6 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pokeldn.host_support import open_output
 from pokeldn import pokemon as pokemon_service
+from pokeldn import events
 from pokeldn.host_support import write_file
 from pokeldn import config, gen8, for_receiver
 from pokeldn.host_support import resolve_keys, needs_root
@@ -731,9 +732,11 @@ def main(argv=None):
                 if ip not in host.stations:
                     host.seat(ip, mac, index)
                     print(f"[sw] {ip} seated at LDN node {index} ({name!r})")
+                    events.emit("joined", game="swsh", ip=ip)
             for ip in list(host.stations):
                 if ip not in present:
                     host.unseat(ip)
+                    events.emit("left", game="swsh", ip=ip)
                     gone = trades.pop(ip, None)
                     if party[0] is not None:
                         party[0].remove(gone)
@@ -741,6 +744,7 @@ def main(argv=None):
                 screen.joined(min(len(present), RAID_PARTICIPANTS - 1))
             if left_after_trade(present):
                 print("[sw] the console left after the trade; closing")
+                events.emit("left", game="swsh")
                 break
             for payload, src_ip in transport.recv():
                 host.on_packet(payload, src_ip, now)

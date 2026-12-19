@@ -22,6 +22,7 @@ import pathlib
 
 from pokeldn.host_support import open_output, write_file
 from pokeldn import pokemon as pokemon_service
+from pokeldn import events
 from pokeldn.ldn import hold_after_trade_over, left_after_trade
 from pokeldn.online import session as online
 from pokeldn import for_receiver, trade_back
@@ -213,9 +214,11 @@ def main(argv=None):
         present = list(host.participants)
         if session.joiner is not None and not any(p[1] == session.joiner.ip for p in present):
             print(f"[bh] t={now:7.2f} the console left its seat")
+            events.emit("left", game="bdsp")
             session.leave(now)
         if left_after_trade(present):
             print(f"[bh] t={now:7.2f} the console left after the trade; closing")
+            events.emit("left", game="bdsp")
             return False
         # An association can follow a deauthentication inside one pass with no leave reported:
         # every join event starts the handshake over.
@@ -223,6 +226,7 @@ def main(argv=None):
             state["joins_seen"] = host.join_events
             _, ip, mac, _ = present[-1]
             print(f"[bh] t={now:7.2f} *** CONSOLE ASSOCIATED *** ip={ip} mac={bytes(mac).hex()}")
+            events.emit("joined", game="bdsp", ip=ip)
             out += session.seat(ip, mac, now)
         for payload, src_ip in host.recv():
             out += session.receive(payload, src_ip, now)

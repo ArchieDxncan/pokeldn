@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pokeldn.host_support import open_output
 from pokeldn import pokemon as pokemon_service
+from pokeldn import events
 from pokeldn import config, za
 from pokeldn.za import host as za_host
 from pokeldn.online import session as online
@@ -188,6 +189,7 @@ def main(argv=None):
             if state["closing"] is not None:
                 continue
             print(f"[za-host] a console is seated at {ip}")
+            events.emit("joined", game="za", ip=ip)
             record(rec="seat", ip=ip, t=time.time())
             sessions[ip] = za_host.HostSession(
                 ssid=transport.ssid, our_ip=transport.our_ip, our_mac=transport.our_mac,
@@ -203,6 +205,7 @@ def main(argv=None):
             s = sessions.pop(ip)
             print(f"[za-host] the console at {ip} left; {s.console_offers} offer(s), "
                   f"{s.steps} step(s)")
+            events.emit("left", game="za", ip=ip)
             record(rec="left", ip=ip, t=time.time())
         transport.wait_readable(0.01)
         for payload, src_ip in transport.recv():
